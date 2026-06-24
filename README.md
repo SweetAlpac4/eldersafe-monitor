@@ -1,4 +1,4 @@
-# Monitor Lansia — Dashboard Caretaker
+# Eldersafe — Dashboard Caretaker
 
 Dashboard real-time untuk caretaker memantau deteksi jatuh dan vitals (HR/SpO2) lansia,
 berbasis Next.js + Firebase, di-deploy ke Vercel.
