@@ -468,7 +468,7 @@ function VitalCard({
             value === null ? "text-[#8A9A9D]" : warn ? "text-[#C9870A]" : "text-[#0F9B8E]"
           }`}
         >
-          {value === null ? "Belum ada" : value}
+          {value === null ? "--" : value}
         </span>
         {value !== null && <span className="text-lg text-[#5B6F6C] font-semibold">{unit}</span>}
       </div>
