@@ -4,6 +4,11 @@
       "state": {
         ".read": "auth != null",
         ".write": "auth != null"
+      },
+      "fallHistory": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        ".indexOn": ["occurredAt"]
       }
     },
     "$other": {

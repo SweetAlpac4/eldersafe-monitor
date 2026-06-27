@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { ref, onValue, type Database } from "firebase/database";
+import Link from "next/link";
+import { ref, onValue, push, set, serverTimestamp, type Database } from "firebase/database";
 import { onAuthStateChanged } from "firebase/auth";
 import { getFirebaseDatabase, getFirebaseAuth } from "@/lib/firebase-client";
 
 const FB_PATH_STATE = "monitorLansia/state";
+const FB_PATH_FALL_HISTORY = "monitorLansia/fallHistory";
 const MAX_POINTS = 30;
 const STALE_AFTER_MS = 10_000;
 
@@ -41,6 +43,27 @@ function formatUptime(ms: number): string {
   const m = Math.floor((totalSec % 3600) / 60);
   const s = totalSec % 60;
   return `Aktif ${h}j ${m}m ${s}d`;
+}
+
+// Menulis satu entry riwayat jatuh ke Firebase, dipanggil sekali setiap kali
+// fallAlert bertransisi dari false ke true. Gagal-aman: kalau penulisan
+// gagal (mis. koneksi putus sesaat), cukup di-log ke console, TIDAK
+// mengganggu alert utama yang sedang ditampilkan ke caretaker.
+function logFallEvent(state: SensorState | null) {
+  try {
+    const db = getFirebaseDatabase();
+    const newEntryRef = push(ref(db, FB_PATH_FALL_HISTORY));
+    set(newEntryRef, {
+      occurredAt: serverTimestamp(),
+      bpm: state?.bpm && state.bpm > 0 ? state.bpm : null,
+      spo2: state?.spo2 && state.spo2 > 0 ? state.spo2 : null,
+      activity: state?.activity || null,
+    }).catch((err) => {
+      console.error("Gagal mencatat riwayat jatuh:", err);
+    });
+  } catch (err) {
+    console.error("Gagal mencatat riwayat jatuh:", err);
+  }
 }
 
 // Pure function, tidak menyentuh state/props komponen -> ditaruh di luar
@@ -229,13 +252,23 @@ export default function DashboardClient({ userEmail }: { userEmail: string }) {
   // hanya dipanggil lewat queueMicrotask agar tidak memicu cascading render
   // sinkron dari dalam body effect.
   const wasAlertActiveRef = useRef(false);
+  // Menandai episode alert saat ini sudah ditulis ke fallHistory, supaya
+  // tidak tertulis berkali-kali kalau effect ini re-run untuk alasan lain
+  // selagi fallAlert masih true.
+  const hasLoggedThisEpisodeRef = useRef(false);
 
   useEffect(() => {
     const isAlertActiveNow = Boolean(state?.fallAlert);
+    const justStarted = !wasAlertActiveRef.current && isAlertActiveNow;
     const justEnded = wasAlertActiveRef.current && !isAlertActiveNow;
     wasAlertActiveRef.current = isAlertActiveNow;
 
+    if (justStarted && !hasLoggedThisEpisodeRef.current) {
+      hasLoggedThisEpisodeRef.current = true;
+      logFallEvent(state);
+    }
     if (justEnded) {
+      hasLoggedThisEpisodeRef.current = false;
       queueMicrotask(() => setIsCurrentAlertDismissed(false));
     }
 
@@ -289,6 +322,12 @@ export default function DashboardClient({ userEmail }: { userEmail: string }) {
           </div>
           <div className="flex items-center gap-3 justify-end mt-1.5">
             <span className="text-sm text-[#5B6F6C] font-medium">{userEmail}</span>
+            <Link
+              href="/dashboard/history"
+              className="text-sm font-semibold text-[#0E1A1C] underline hover:text-[#0F9B8E]"
+            >
+              Riwayat Jatuh
+            </Link>
             <button
               onClick={handleLogout}
               disabled={isLoggingOut}
@@ -429,7 +468,7 @@ function VitalCard({
             value === null ? "text-[#8A9A9D]" : warn ? "text-[#C9870A]" : "text-[#0F9B8E]"
           }`}
         >
-          {value === null ? "--" : value}
+          {value === null ? "Belum ada" : value}
         </span>
         {value !== null && <span className="text-lg text-[#5B6F6C] font-semibold">{unit}</span>}
       </div>
